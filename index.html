@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robot kinematics builder</title>
+<meta name="description" content="Build a robot in the browser by dragging joints, links, arms, grippers and dexterous hands into a kinematic tree. Live forward kinematics and damped least-squares inverse kinematics.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff6a2b'/%3E%3Cpath d='M8 25h9M12.5 25v-7l7-6.5 4.5 4.5' stroke='%231a0800' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='12.5' cy='18' r='2.6' fill='%231a0800'/%3E%3Ccircle cx='19.5' cy='11.5' r='2.6' fill='%231a0800'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f3f4f6,#090b0e);--panel:light-dark(#ffffff,#0f1216);--raise:light-dark(#f7f8fa,#151920);--raise2:light-dark(#eceef2,#1c212a);
+  --line:light-dark(#e4e7eb,#1f242c);--line2:light-dark(#d3d8de,#2c323c);
+  --ink:light-dark(#0e1116,#e9edf2);--mut:light-dark(#5b6471,#8d97a4);--faint:light-dark(#8a929d,#5f6874);
+  --acc:#ff6a2b;--acc-ink:#1a0800;--accs:light-dark(#fff0e8,#2a160d);
+  --sel:light-dark(#2d68ff,#6d9bff);--sels:light-dark(#edf2ff,#121b31);
+  --tool:light-dark(#0a8f80,#34d2bd);--tools:light-dark(#e3f7f4,#0d2724);
+  --arm:light-dark(#6b4ee6,#a18cff);--arms:light-dark(#f0ecff,#1d1838);
+  --ok:light-dark(#0b8a52,#3ddc97);--bad:light-dark(#d23f2a,#ff7d66);
+  --axx:light-dark(#df3434,#ff6b6b);--axy:light-dark(#11904b,#3ddc84);--axz:light-dark(#2563eb,#5b9bff);
+  --vp1:light-dark(#ffffff,#1a1f27);--vp2:light-dark(#e3e8ee,#0a0c10);
+  --sh:0 1px 2px rgb(0 0 0/.06),0 10px 30px -12px rgb(0 0 0/.22);
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+h1,h2,h3{margin:0}
+.sub{color:var(--mut);font-size:12.5px;margin:0;line-height:1.45}
+.ico{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--line2);background:var(--raise);font-weight:600;font-size:13px;white-space:nowrap;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--raise2)}
+.btn svg{width:16px;height:16px;flex:none}
+.btn.sq{width:36px;padding:0}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--mut)}
+.btn.ghost:hover{background:var(--raise2);color:var(--ink)}
+.btn.danger{color:var(--bad)}
+.pw{position:relative;display:flex}
+.pw select{appearance:none;-webkit-appearance:none;width:100%;padding-right:30px!important;cursor:pointer}
+.pw svg{position:absolute;right:10px;top:50%;translate:0 -50%;width:14px;height:14px;pointer-events:none;color:var(--mut)}
+.pick{min-height:36px;border-radius:9px;border:1px solid var(--line2);background:var(--raise);padding:0 12px;font-size:13px;font-weight:600}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;height:24px;margin:0;cursor:pointer;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(var(--acc),var(--acc)) 0/var(--p) 100% no-repeat,var(--line2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid var(--acc);margin-top:-6px;box-shadow:0 1px 4px rgb(0 0 0/.3);transition:scale .1s}
+input[type=range]:active::-webkit-slider-thumb{scale:1.15}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:var(--line2)}
+input[type=range]::-moz-range-progress{height:4px;border-radius:4px;background:var(--acc)}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid var(--acc)}
+.sw{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink);cursor:pointer;min-height:36px;font-weight:500}
+.sw input{appearance:none;-webkit-appearance:none;width:34px;height:20px;border-radius:999px;background:var(--line2);position:relative;margin:0;flex:none;cursor:pointer;transition:background .15s}
+.sw input::after{content:'';position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:translate .15s;box-shadow:0 1px 2px rgb(0 0 0/.3)}
+.sw input:checked{background:var(--acc)}.sw input:checked::after{translate:14px 0}
+.it{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--raise2);color:var(--mut)}
+.it svg{width:21px;height:21px}
+.k-joint{background:var(--accs);color:var(--acc)}.k-tool{background:var(--tools);color:var(--tool)}.k-arm{background:var(--arms);color:var(--arm)}
+.jn{font-family:var(--mono);font-size:10.5px;font-weight:700;background:var(--ink);color:var(--bg);border-radius:5px;padding:1px 5px;line-height:1.5}
+.glass{background:color-mix(in srgb,var(--panel) 76%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);border:1px solid color-mix(in srgb,var(--line2) 70%,transparent);box-shadow:var(--sh);border-radius:12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{flex:none;min-height:58px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel);z-index:20}
+.brand{display:flex;align-items:center;gap:11px;margin-right:auto}
+.brand>svg{width:32px;height:32px;flex:none;border-radius:9px;box-shadow:0 4px 14px -4px color-mix(in srgb,var(--acc) 70%,transparent)}
+.brand h1{font-size:15px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
+.brand p{font-size:12px;color:var(--mut);margin:1px 0 0;line-height:1.2}
+.tb{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.help{flex:none;position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;padding:14px 56px 14px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+.help[hidden]{display:none}
+.help .hs{display:flex;gap:11px}
+.help .n{flex:none;width:24px;height:24px;border-radius:7px;background:var(--accs);color:var(--acc);font-weight:700;display:grid;place-items:center;font-size:12px;font-family:var(--mono)}
+.help b{display:block;font-size:13px;font-weight:650}
+.help p{margin:2px 0 0;color:var(--mut);font-size:12.5px;line-height:1.45}
+.help .btn{position:absolute;top:10px;right:10px}
+@media(max-width:820px){.help{grid-template-columns:1fr;gap:10px}}
+</style>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#ff6a2b"/><path d="M8 25h9M12.5 25v-7l7-6.5 4.5 4.5" stroke="#1a0800" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12.5" cy="18" r="2.6" fill="#1a0800"/><circle cx="19.5" cy="11.5" r="2.6" fill="#1a0800"/></svg>
+    <div><h1>Robot kinematics builder</h1><p>Forward and inverse kinematics for arms, grippers and hands</p></div>
+  </div>
+  <div class="tb">
+    <span class="pw"><select id="preset" class="pick" aria-label="Load a preset robot">
+      <option value="">Load a preset…</option>
+      <option value="hand">6-axis arm with hand</option>
+      <option value="arm6">6-axis arm with gripper</option>
+      <option value="dual">Dual-arm torso</option>
+      <option value="claw">Arm with 3-finger gripper</option>
+      <option value="scara">SCARA</option>
+      <option value="gantry">Cartesian gantry</option>
+      <option value="planar">Planar 3R</option>
+    </select><svg class="ico" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+    <button id="undo" class="btn"><svg class="ico" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>
+    <button id="expBtn" class="btn"><svg class="ico" viewBox="0 0 24 24"><path d="M7 4v13"/><path d="m3 13 4 4 4-4"/><path d="M17 20V7"/><path d="m21 11-4-4-4 4"/></svg>Export / import</button>
+    <button id="helpBtn" class="btn sq" aria-label="How it works" aria-expanded="false" aria-controls="help"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.5"/><path d="M12 17h.01"/></svg></button>
+  </div>
+</header>
+<section id="help" class="help" hidden aria-label="How it works">
+  <div class="hs"><span class="n">1</span><div><b>Build</b><p>Drag parts from the left onto the 3D view or into the tree. Drop between rows to insert, onto a row to start a branch.</p></div></div>
+  <div class="hs"><span class="n">2</span><div><b>Pose</b><p>Move the joint sliders in the table. Select a palm to close the whole hand with one grasp slider.</p></div></div>
+  <div class="hs"><span class="n">3</span><div><b>Solve</b><p>Switch to Inverse, pick a tool point and drag the blue target. Every joint between the base and that point is solved live.</p></div></div>
+  <button class="btn ghost sq" id="helpX" aria-label="Close how it works"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</section>
+
+<style>
+.wb{flex:1;min-height:0;display:grid;grid-template-columns:256px minmax(0,1fr) 376px}
+.pane{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.parts{background:var(--panel);border-right:1px solid var(--line);padding:14px 10px 18px}
+.ph{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 6px 4px}
+.ph h2,.card h2{font-size:13px;font-weight:700}
+.pg{font-size:11px;font-weight:650;color:var(--faint);text-transform:uppercase;letter-spacing:.08em;margin:16px 8px 6px}
+#pal{display:grid;gap:2px}
+.pi{display:flex;gap:11px;align-items:center;width:100%;text-align:left;padding:7px 8px;border-radius:11px;border:1px solid transparent;background:none;cursor:grab;transition:background .15s,border-color .15s}
+.pi:hover{background:var(--raise);border-color:var(--line)}
+.pi:active{cursor:grabbing}
+.pi b{display:block;font-size:13px;font-weight:600;line-height:1.25}
+.pi small{display:block;color:var(--mut);font-size:12px;line-height:1.3}
+.pi .pl{margin-left:auto;width:16px;height:16px;color:var(--faint);opacity:0;transition:opacity .15s;flex:none}
+.pi:hover .pl,.pi:focus-visible .pl{opacity:1}
+.foot{color:var(--mut);font-size:12px;margin:16px 8px 0;line-height:1.5}
+</style>
+<main class="wb">
+<aside class="pane parts" aria-label="Parts">
+  <div class="ph"><h2>Parts</h2><span class="sub">Drag onto the robot</span></div>
+  <div id="pal"></div>
+  <p class="foot">Tap a part to add it after the selected one, or at the end of the arm. Grippers and hands replace the tool already there.</p>
+</aside>
+
+<style>
+.center{display:flex;flex-direction:column;min-height:0}
+#vp{position:relative;flex:1 1 auto;min-height:320px;overflow:hidden;background:radial-gradient(120% 95% at 50% 28%,var(--vp1),var(--vp2))}
+#vp canvas{position:absolute;inset:0;display:block;touch-action:none}
+.ov{position:absolute;z-index:2}
+.o-tl{top:12px;left:12px}.o-tr{top:12px;right:12px;display:flex;gap:6px}.o-bl{left:12px;bottom:12px}.o-br{right:14px;bottom:14px}
+.seg{display:flex;padding:3px;gap:2px}
+.seg button{border:0;background:none;min-height:32px;padding:0 14px;border-radius:9px;font-weight:600;font-size:13px;color:var(--mut);transition:background .15s,color .15s}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.vt{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 11px;font-size:12.5px;font-weight:600;color:var(--ink)}
+.vt[aria-pressed=false]{color:var(--faint)}
+.vt svg{width:16px;height:16px}
+.rd{padding:10px 13px 11px;min-width:250px}
+.rdh{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.07em;font-weight:650}
+.rdh b{color:var(--ink);text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:650}
+.dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 25%,transparent)}
+.xyz{display:flex;gap:14px;font-family:var(--mono);font-size:13px;margin-top:7px;align-items:baseline;white-space:nowrap}
+.xyz i{font-style:normal;font-size:10.5px;font-weight:700;margin-right:5px;color:var(--faint)}
+.xyz i.x{color:var(--axx)}.xyz i.y{color:var(--axy)}.xyz i.z{color:var(--axz)}
+.xyz em{font-style:normal;color:var(--faint);font-size:11px}
+.xyz.rp{margin-top:3px;font-size:12px;color:var(--mut)}
+.hint{font-size:12px;color:var(--mut);text-align:right;max-width:250px;line-height:1.55;text-shadow:0 1px 0 color-mix(in srgb,var(--vp2) 60%,transparent)}
+#toast{position:absolute;left:50%;top:14px;translate:-50% -6px;opacity:0;transition:opacity .2s,translate .2s;padding:8px 14px;font-size:13px;font-weight:600;white-space:nowrap;pointer-events:none;z-index:4}
+#toast.on{opacity:1;translate:-50% 0}
+#drop{position:absolute;inset:10px;border:1.5px dashed var(--acc);border-radius:16px;display:none;place-items:start center;padding-top:64px;pointer-events:none;background:color-mix(in srgb,var(--acc) 7%,transparent);z-index:3}
+#drop span{padding:8px 14px;font-weight:650;font-size:14px}
+#vp.over #drop{display:grid}
+@media(max-width:900px){.hint{display:none}}
+@media(max-width:640px){.vt span{display:none}.vt{width:36px;justify-content:center;padding:0}.rd{min-width:0}#toast{top:60px}}
+</style>
+<section class="center">
+  <div id="vp">
+    <div class="ov o-tl seg glass" role="group" aria-label="Kinematics mode">
+      <button id="mFK" aria-pressed="true">Forward</button>
+      <button id="mIK" aria-pressed="false">Inverse</button>
+    </div>
+    <div class="ov o-tr">
+      <button class="vt glass" id="frmB" aria-pressed="true"><svg class="ico" viewBox="0 0 24 24"><path d="M5 19V5"/><path d="M5 19h14"/><path d="m5 19 9-7"/></svg><span>Frames</span></button>
+      <button class="vt glass" id="fo"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/></svg><span>Focus</span></button>
+      <button class="vt glass" id="rv"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Reset view</span></button>
+    </div>
+    <div id="drop"><span class="glass" id="dropt">Drop to add at the end of the arm</span></div>
+    <div class="ov o-bl rd glass" id="rd" aria-live="off"></div>
+    <div class="ov o-br hint">Drag to orbit · right-drag to pan · scroll to zoom<br>Click a part to edit it · double-click to focus</div>
+    <div id="toast" class="glass" role="status"></div>
+  </div>
+
+<style>
+.kin{flex:0 0 clamp(210px,36%,440px);display:flex;flex-direction:column;border-top:1px solid var(--line);background:var(--panel);min-height:0}
+.kin.closed{flex-basis:auto}
+.kh{flex:none;display:flex;align-items:center;gap:10px;padding:6px 14px 6px 8px;border-bottom:1px solid var(--line)}
+.kin.closed .kh{border-bottom:0}
+.kt{display:flex;align-items:center;gap:7px;border:0;background:none;padding:6px 8px;border-radius:8px;font-weight:700;font-size:13px}
+.kt:hover{background:var(--raise)}
+.kt svg{width:16px;height:16px;transition:rotate .2s;color:var(--mut)}
+.kin.closed .kt svg{rotate:-90deg}
+.kh .sub{margin-left:auto;text-align:right}
+.tw{overflow:auto;flex:1;scrollbar-width:thin}
+.kin.closed .tw{display:none}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+th{position:sticky;top:0;background:var(--panel);text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);font-weight:650;padding:9px 14px;border-bottom:1px solid var(--line);z-index:1;white-space:nowrap}
+td{padding:6px 14px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+td.ps,td.or{font-family:var(--mono);font-size:12.5px}
+#jb tr{cursor:pointer;transition:background .1s}
+#jb tr:hover td{background:var(--raise)}
+#jb tr.sel td{background:var(--sels)}
+#jb tr.tl td{color:var(--mut)}
+#jb tr.tcp td{color:var(--ink);font-weight:600}
+#jb .lbl{color:var(--mut);margin-left:6px;font-size:12px}
+.axc{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;font:700 10.5px var(--mono);color:#fff;margin-left:6px;vertical-align:1px}
+.axc.x{background:var(--axx)}.axc.y{background:var(--axy)}.axc.z{background:var(--axz)}
+.tdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--tool);margin:0 8px 0 4px;vertical-align:1px}
+.val{display:flex;gap:12px;align-items:center;min-width:230px}
+.val input{flex:1}
+.val output{width:72px;text-align:right;font-family:var(--mono);font-size:12.5px}
+.empty-row td{color:var(--mut);white-space:normal}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:calc(8em + 14px);text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--faint);font-size:12px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+  <section class="kin" id="kin" aria-label="Joint table">
+    <div class="kh">
+      <button class="kt" id="kinT" aria-expanded="true" aria-controls="tw"><svg class="ico" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>Forward kinematics</button>
+      <span class="sub" id="kinc"></span>
+    </div>
+    <div class="tw" id="tw">
+      <table class="stack">
+        <thead><tr><th>Joint</th><th>Type</th><th>Value</th><th>Position x, y, z (mm)</th><th>Roll, pitch, yaw (°)</th></tr></thead>
+        <tbody id="jb"></tbody>
+      </table>
+    </div>
+  </section>
+</section>
+
+<style>
+.side{background:var(--bg);border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card>.sub{margin:3px 0 12px}
+.chip{font-size:11.5px;font-weight:600;color:var(--mut);background:var(--raise2);padding:2px 9px;border-radius:999px;white-space:nowrap}
+.chip.on{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+#chain{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+#chain li{position:relative;display:flex;align-items:center;gap:9px;padding:5px 4px 5px 6px;border:1px solid var(--line);border-radius:11px;background:var(--raise);cursor:pointer;margin-inline-start:calc(var(--d,0)*16px);transition:border-color .15s,background .15s}
+#chain li:hover{border-color:var(--line2)}
+#chain li[draggable=true]{cursor:grab}
+#chain li.sel{border-color:var(--sel);background:var(--sels);box-shadow:0 0 0 1px var(--sel)}
+#chain .gd{position:absolute;left:-10px;top:-5px;bottom:-5px;width:2px;border-radius:2px;background:var(--line2)}
+#chain .it{width:28px;height:28px;border-radius:8px}
+#chain .it svg{width:18px;height:18px}
+#chain .nm{flex:1;line-height:1.25}
+#chain .nm b{font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#chain .nm small{display:block;color:var(--mut);font-size:11.5px;margin-top:1px}
+#chain .lb{color:var(--acc);font-weight:650}
+#chain .x,#chain .cv{border:0;background:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--faint);flex:none;padding:0}
+#chain .x:hover{color:var(--bad);background:var(--raise2)}
+#chain .cv:hover{background:var(--raise2);color:var(--ink)}
+#chain .x svg,#chain .cv svg{width:15px;height:15px}
+#chain .cv svg{transition:rotate .15s}
+#chain li[aria-expanded=false] .cv svg{rotate:-90deg}
+#chain li.ins::before,#chain li.insA::after{content:'';position:absolute;left:0;right:0;height:3px;background:var(--acc);border-radius:2px}
+#chain li.ins::before{top:-4px}#chain li.insA::after{bottom:-4px}
+#chain li.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+#chain li.on::after{content:attr(data-hint);position:absolute;right:8px;top:-10px;font-size:11.5px;line-height:1.5;background:var(--acc);color:var(--acc-ink);padding:0 7px;border-radius:6px;font-weight:700}
+.ih{display:flex;align-items:center;gap:11px;margin:0 0 14px}
+.ih b{display:block;font-size:14px;font-weight:650;line-height:1.25}
+.ih small{display:block;color:var(--mut);font-size:12px;line-height:1.35}
+.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+.fg>label,.fg .lt{display:grid;gap:5px;font-size:12px;font-weight:550;color:var(--mut)}
+.fg .full{grid-column:1/-1}
+.in{position:relative;display:flex}
+.in input,.fg select,.tg input,.fg input[type=text]{width:100%;min-height:38px;font-size:14px;border:1px solid var(--line2);border-radius:9px;padding:0 10px;background:var(--raise);color:var(--ink);font-family:var(--mono);transition:border-color .15s,box-shadow .15s}
+.fg select,.fg input[type=text]{font-family:inherit}
+.in input{padding-right:30px}
+.in i{position:absolute;right:10px;top:50%;translate:0 -50%;font-style:normal;color:var(--faint);font-size:12px;pointer-events:none;font-family:var(--mono)}
+.card input:focus,.card select:focus,dialog textarea:focus{border-color:var(--sel);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--sel) 22%,transparent)}
+.axs{display:grid;gap:5px}
+.axs .rg{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;background:var(--raise);border:1px solid var(--line2);border-radius:10px}
+.fg .axs label{position:relative;display:grid;place-items:center;min-height:30px;border-radius:7px;font:700 13px var(--mono);color:var(--faint);cursor:pointer;transition:background .15s,color .15s}
+.axs input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.axs label:has(input:checked){background:var(--panel);color:var(--c);box-shadow:0 1px 3px rgb(0 0 0/.15)}
+.axs label:has(input:focus-visible){outline:2px solid var(--sel)}
+.ax-x{--c:var(--axx)}.ax-y{--c:var(--axy)}.ax-z{--c:var(--axz)}
+.grasp{background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:10px 12px 8px}
+.grasp .gh{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;font-weight:600;color:var(--mut)}
+.grasp output{font:700 18px var(--mono);color:var(--ink)}
+.grasp input{width:100%;margin-top:4px}
+.grasp .gs{display:flex;justify-content:space-between;font-size:11px;color:var(--faint)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.empty{display:flex;gap:12px;align-items:center;padding:14px;border:1px dashed var(--line2);border-radius:12px;color:var(--mut);font-size:13px}
+.empty svg{width:22px;height:22px;flex:none;color:var(--faint)}
+#ikp .ikc{transition:opacity .2s}
+#ikp.off .ikc{opacity:.5}
+.tg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.tg label{font-size:12px;color:var(--mut);display:grid;gap:5px;font-weight:550}
+.tg label>span:first-child{display:flex;align-items:center;gap:6px}
+.tg label>span:first-child i{width:8px;height:8px;border-radius:2px;background:var(--c)}
+.ikb{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px}
+.seg.s2{background:var(--raise);border:1px solid var(--line2);border-radius:10px}
+.seg.s2 button{min-height:30px;font-size:12.5px}
+.seg.s2 button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.15)}
+.ikst{margin-top:12px;border-radius:12px;padding:12px 13px;background:var(--raise);border:1px solid var(--line)}
+.ikst .st{display:flex;align-items:center;gap:9px}
+.ikst .st b{font-size:15px;font-weight:650}
+.ikst.ok .dot{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}.ikst.ok b{color:var(--ok)}
+.ikst.bad .dot{background:var(--bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 25%,transparent)}.ikst.bad b{color:var(--bad)}
+.ikst.idle .dot{background:var(--faint);box-shadow:none}
+.ikst .sub{margin-top:6px}
+.met{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 14px;margin:12px 0 0}
+.met dt{font-size:10.5px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;font-weight:650}
+.met dd{margin:1px 0 0;font-family:var(--mono);font-size:13px}
+.warn{margin:10px 0 0;font-size:12.5px;color:var(--bad)}
+.tf h3{font-size:11px;font-weight:650;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;margin:14px 0 0}
+.mx{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 8px;padding:8px 14px;position:relative;font-family:var(--mono);font-size:12.5px;text-align:right;margin:7px 0 2px}
+.mx::before,.mx::after{content:'';position:absolute;top:0;bottom:0;width:7px;border:1.5px solid var(--faint)}
+.mx::before{left:0;border-right:0;border-radius:5px 0 0 5px}.mx::after{right:0;border-left:0;border-radius:0 5px 5px 0}
+.mx .t{color:var(--acc);font-weight:500}.mx .d{color:var(--faint)}
+#tfp{margin-top:8px}
+</style>
+<aside class="pane side" aria-label="Robot, selection and solver">
+  <section class="card">
+    <div class="ch"><h2>Robot tree</h2><span class="chip" id="tc"></span></div>
+    <p class="sub">Base first. Drop between rows to insert, onto a row to start a branch.</p>
+    <ul id="chain"></ul>
+  </section>
+  <section class="card">
+    <div class="ch" style="margin-bottom:12px"><h2>Selected part</h2></div>
+    <div id="ins"></div>
+  </section>
+  <section class="card" id="ikp">
+    <div class="ch"><h2>Inverse kinematics</h2><span class="chip" id="ikm">Off</span></div>
+    <p class="sub" id="ikhint"></p>
+    <div class="ikc">
+      <div class="fg"><label class="full">Tool point to move<span class="pw"><select id="tool"></select><svg class="ico" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span></label></div>
+      <div class="tg">
+        <label class="ax-x"><span><i></i>Target x</span><span class="in"><input type="number" id="tx" step="0.01"><i>m</i></span></label>
+        <label class="ax-y"><span><i></i>Target y</span><span class="in"><input type="number" id="ty" step="0.01"><i>m</i></span></label>
+        <label class="ax-z"><span><i></i>Target z</span><span class="in"><input type="number" id="tz" step="0.01"><i>m</i></span></label>
+      </div>
+      <label class="sw" style="margin-top:6px"><input type="checkbox" id="ori"> Match orientation too</label>
+      <div class="ikb">
+        <div class="seg s2" role="group" aria-label="Target gizmo"><button id="gMove" aria-pressed="true">Move target</button><button id="gRot" aria-pressed="false">Rotate target</button></div>
+        <button id="snap" class="btn">Snap to tool</button>
+      </div>
+    </div>
+    <div id="ikst" class="ikst idle"></div>
+  </section>
+  <section class="card tf">
+    <div class="ch"><h2 id="tfh">Transform</h2></div>
+    <h3>Base to this frame, ⁰Tᵢ</h3>
+    <div id="tfm"></div>
+    <h3 id="tflh">Local transform of this part, ⁱ⁻¹Tᵢ</h3>
+    <div id="tfl"></div>
+    <p class="sub" id="tfp"></p>
+  </section>
+</aside>
+</main>
+
+<style>
+dialog{border:1px solid var(--line2);border-radius:16px;background:var(--panel);color:var(--ink);width:min(640px,calc(100vw - 24px));padding:20px;box-shadow:0 30px 80px -20px rgb(0 0 0/.5)}
+dialog::backdrop{background:rgb(5 7 10/.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+dialog h2{font-size:16px;font-weight:700}
+dialog textarea{width:100%;height:280px;margin-top:12px;font:12.5px/1.5 var(--mono);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;background:var(--raise);color:var(--ink);resize:vertical}
+.dr{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.dr .pri{background:var(--acc);color:var(--acc-ink);border-color:transparent}
+.dr .pri:hover{background:#ff7d45}
+</style>
+<dialog id="dlg">
+  <h2>Robot as JSON</h2>
+  <p class="sub" style="margin-top:4px">Copy this to keep your robot, or paste one here and import it. Each part names its parent's id; a list without ids is read as one serial chain.</p>
+  <textarea id="json" spellcheck="false" aria-label="Robot JSON"></textarea>
+  <div class="dr"><button id="imp" class="btn pri">Import</button><button id="copy" class="btn">Copy</button><button id="cls" class="btn ghost">Close</button><span class="sub" id="dmsg"></span></div>
+</dialog>
+
+<style>
+@media(max-width:1100px){
+  body{display:block;height:auto;overflow:auto}
+  .wb{display:flex;flex-direction:column}
+  .center{display:contents}
+  #vp{order:1;flex:none;height:62vh;min-height:360px}
+  .parts{order:2;border:0;border-bottom:1px solid var(--line);overflow:visible}
+  #pal{grid-auto-flow:column;grid-auto-columns:minmax(210px,1fr);overflow-x:auto;gap:6px;padding-bottom:6px}
+  .pg,.foot{display:none}
+  .pi{background:var(--raise);border-color:var(--line)}
+  .side{order:3;border:0;overflow:visible}
+  .kin{order:4;flex:none}
+  .tw{overflow-x:auto}
+  th{position:static}
+}
+@media(max-width:640px){.brand p{display:none}.tb .btn:not(.sq){font-size:0;gap:0;width:36px;padding:0}.tb .btn:not(.sq) svg{width:17px;height:17px}.tb .pw{flex:1}}
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const D2R=Math.PI/180,R2D=180/Math.PI;
+const AX={x:[1,0,0],y:[0,1,0],z:[0,0,1]};
+const DIR={x:[1,0,0],y:[0,1,0],z:[0,0,1],'-x':[-1,0,0],'-y':[0,-1,0],'-z':[0,0,-1]};
+const isJ=p=>p.type==='rev'||p.type==='pri';
+const isEff=p=>p.type==='grip'||p.type==='tip';
+const isTool=p=>isEff(p)||p.type==='palm';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const zr=v=>Math.abs(v)<5e-5?0:v;
+const f3=v=>zr(v).toFixed(3);
+const n3=v=>+(+v).toFixed(3);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const dirL=d=>(d[0]==='-'?'−':'+')+d.slice(-1).toUpperCase();
+const CHEV='<svg class="ico" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
+const XI='<svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const fillR=el=>{const a=+el.min,b=+el.max;el.style.setProperty('--p',((+el.value-a)/((b-a)||1)*100)+'%')};
+
+/* ---------- homogeneous transforms, row-major 4x4 ---------- */
+const I4=()=>[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+const mul=(A,B)=>{const C=new Array(16);for(let r=0;r<4;r++)for(let c=0;c<4;c++){let s=0;for(let k=0;k<4;k++)s+=A[r*4+k]*B[k*4+c];C[r*4+c]=s}return C};
+const tr=(x,y,z)=>[1,0,0,x,0,1,0,y,0,0,1,z,0,0,0,1];
+const rot=(ax,a)=>{const c=Math.cos(a),s=Math.sin(a);return ax==='x'?[1,0,0,0,0,c,-s,0,0,s,c,0,0,0,0,1]:ax==='y'?[c,0,s,0,0,1,0,0,-s,0,c,0,0,0,0,1]:[c,-s,0,0,s,c,0,0,0,0,1,0,0,0,0,1]};
+const pos=T=>[T[3],T[7],T[11]];
+const rv=(T,v)=>[T[0]*v[0]+T[1]*v[1]+T[2]*v[2],T[4]*v[0]+T[5]*v[1]+T[6]*v[2],T[8]*v[0]+T[9]*v[1]+T[10]*v[2]];
+const col=(T,k)=>[T[k],T[4+k],T[8+k]];
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const addv=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const sc=(a,s)=>a.map(v=>v*s);
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const nrm=a=>Math.hypot(...a);
+const rpy=T=>[Math.atan2(T[9],T[10]),Math.atan2(-T[8],Math.hypot(T[9],T[10])),Math.atan2(T[4],T[0])].map(v=>v*R2D);
+function solveLin(A,b){const n=b.length,M=A.map((r,i)=>[...r,b[i]]);
+  for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;[M[c],M[p]]=[M[p],M[c]];
+    const d=M[c][c]||1e-12;for(let r=0;r<n;r++){if(r===c)continue;const f=M[r][c]/d;for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k]}}
+  return M.map((r,i)=>r[n]/(r[i]||1e-12))}
+
+/* ---------- robot model: a tree of parts, stored flat in depth-first order, each naming its parent ---------- */
+const DEF={
+  base:{h:.12},
+  rev:{axis:'z',q:0,min:-180,max:180,sz:1,flex:false},
+  pri:{axis:'z',q:0,min:0,max:.3,sz:1},
+  link:{dir:'z',len:.3,tw:0,sz:1},
+  mount:{x:0,y:0,z:0,ro:0,pi:0,ya:0,sz:1},
+  palm:{shape:'hand',w:.085,l:.095,th:.028,grasp:0},
+  grip:{len:.1,open:.05},
+  tip:{len:.01}
+};
+let uid=1;
+const mk=(type,o={})=>({id:uid++,type,parent:null,label:'',...DEF[type],...o});
+const chainOf=(list,parent=null)=>{let pr=parent;for(const p of list){p.parent=pr;pr=p.id}return list};
+const lab=(l,list)=>(list.forEach(p=>p.label=l),list);
+function descIn(list,id){const out=[],st=[id];while(st.length){const c=st.pop();for(const k of list)if(k.parent===c){out.push(k);st.push(k.id)}}return out}
+function setGrasp(palm,g,list=parts){palm.grasp=g;for(const p of descIn(list,palm.id))if(p.type==='rev'&&p.flex)p.q=+(p.min+(p.max-p.min)*g).toFixed(2)}
+
+/* assemblies: {parts, root, end, mode}. mode part = goes inline, tool = goes at the end of the arm (replacing a tool), branch = always a new branch */
+function finger(label,at,L,thumb=false){
+  const J={sz:.17,flex:true};
+  const ps=[mk('mount',{...at,sz:.25})];
+  ps.push(thumb?mk('rev',{...J,axis:'z',min:0,max:80}):mk('rev',{axis:'y',min:-15,max:15,sz:.17}));
+  const R=thumb?[[0,60],[0,80],[0,80]]:[[-10,90],[0,100],[0,80]];
+  L.forEach((len,k)=>ps.push(mk('rev',{...J,axis:'x',min:R[k][0],max:R[k][1]}),mk('link',{len,sz:.3})));
+  ps.push(mk('tip'));
+  return chainOf(lab(label,ps))}
+function hand(){const palm=mk('palm',{label:'Hand'});
+  const fs=[finger('Thumb',{x:-.036,y:-.014,z:-.058,pi:-35},[.038,.03,.025],true),
+    finger('Index',{x:-.027},[.044,.026,.02]),finger('Middle',{x:-.009},[.048,.029,.021]),
+    finger('Ring',{x:.009},[.045,.027,.02]),finger('Little',{x:.027},[.035,.021,.018])];
+  fs.forEach(f=>f[0].parent=palm.id);const ps=[palm,...fs.flat()];setGrasp(palm,.15,ps);
+  return{parts:ps,root:palm,end:null,mode:'tool'}}
+function claw(){const hub=mk('palm',{label:'3-finger',shape:'disc',w:.11,l:.035,th:.11});
+  const fs=[0,120,240].map((a,k)=>{const c=chainOf(lab('Finger '+(k+1),[
+    mk('mount',{x:n3(.036*Math.cos(a*D2R)),y:n3(.036*Math.sin(a*D2R)),ya:a-90,sz:.3}),
+    mk('rev',{axis:'x',min:-30,max:70,sz:.28,flex:true}),mk('link',{len:.055,sz:.5}),
+    mk('rev',{axis:'x',min:-10,max:80,sz:.28,flex:true}),mk('link',{len:.045,sz:.5}),mk('tip')]));c[0].parent=hub.id;return c});
+  const ps=[hub,...fs.flat()];setGrasp(hub,.35,ps);return{parts:ps,root:hub,end:null,mode:'tool'}}
+const C6=()=>[mk('rev',{axis:'z',q:20}),mk('link',{len:.25}),mk('rev',{axis:'y',q:35,min:-120,max:120}),mk('link',{len:.45}),mk('rev',{axis:'y',q:70,min:-150,max:150}),mk('link',{len:.38}),mk('rev',{axis:'z'}),mk('rev',{axis:'y',q:20,min:-120,max:120}),mk('rev',{axis:'z'}),mk('link',{len:.06})];
+const onArm=S=>{const a=chainOf([mk('base',{h:.15}),...C6()]);S.root.parent=a.at(-1).id;return[...a,...S.parts]};
+const PRESETS={
+  hand:()=>onArm(hand()),
+  arm6:()=>chainOf([mk('base',{h:.15}),...C6(),mk('grip')]),
+  claw:()=>onArm(claw()),
+  dual:()=>{const b=mk('base',{h:.1}),t=mk('link',{len:.55,sz:1.7,label:'Torso'});chainOf([b,t]);
+    const arm=(l,s)=>{const c=chainOf(lab(l,[mk('mount',{z:-.04,y:.2*s,pi:180,sz:.9}),mk('rev',{axis:'z',q:0}),mk('link',{len:.07}),mk('rev',{axis:'y',q:-20,min:-150,max:150}),mk('link',{len:.3}),mk('rev',{axis:'y',q:-70,min:-150,max:150}),mk('link',{len:.26}),mk('rev',{axis:'z'}),mk('rev',{axis:'y',q:0,min:-120,max:120}),mk('rev',{axis:'z'}),mk('link',{len:.04}),mk('grip',{len:.09})]));c[0].parent=t.id;return c};
+    return[b,t,...arm('Left arm',1),...arm('Right arm',-1)]},
+  scara:()=>chainOf([mk('base',{h:.1}),mk('link',{len:.35}),mk('rev',{axis:'z',q:30,min:-140,max:140}),mk('link',{dir:'x',len:.35}),mk('rev',{axis:'z',q:-60,min:-150,max:150}),mk('link',{dir:'x',len:.3}),mk('link',{len:.02,tw:180}),mk('pri',{axis:'z',q:.1,min:0,max:.3}),mk('grip',{len:.08})]),
+  gantry:()=>chainOf([mk('base',{h:.05}),mk('link',{len:.6}),mk('pri',{axis:'x',q:.15,min:-.3,max:.3}),mk('pri',{axis:'y',q:-.1,min:-.3,max:.3}),mk('link',{len:.02,tw:180}),mk('pri',{axis:'z',q:.15,min:0,max:.4}),mk('grip',{len:.08})]),
+  planar:()=>chainOf([mk('base',{h:.05}),mk('rev',{axis:'y',q:30,min:-150,max:150}),mk('link',{len:.4}),mk('rev',{axis:'y',q:50,min:-150,max:150}),mk('link',{len:.3}),mk('rev',{axis:'y',q:30,min:-150,max:150}),mk('link',{len:.12}),mk('grip',{len:.08})])
+};
+const one=(t,o,mode='part')=>()=>{const p=mk(t,o);return{parts:[p],root:p,end:p,mode}};
+const asm=(list,mode='part')=>(chainOf(list),{parts:list,root:list[0],end:list.at(-1),mode});
+const PAL=[
+  {g:'Joints',c:'joint',k:'revz',ic:'rev',n:'Revolute joint · Z',s:'Yaw or roll',make:one('rev',{axis:'z'})},
+  {c:'joint',k:'revy',ic:'rev',n:'Revolute joint · Y',s:'Pitch: shoulder, elbow',make:one('rev',{axis:'y',min:-135,max:135})},
+  {c:'joint',k:'revx',ic:'rev',n:'Revolute joint · X',s:'Tilt sideways',make:one('rev',{axis:'x',min:-135,max:135})},
+  {c:'joint',k:'pri',ic:'pri',n:'Prismatic joint',s:'Linear slide',make:one('pri',{axis:'z'})},
+  {g:'Links',c:'link',k:'link',ic:'link',n:'Link',s:'Straight 0.3 m segment',make:one('link',{})},
+  {c:'link',k:'bent',ic:'bent',n:'Bent link',s:'Short link, 90° twist',make:one('link',{len:.08,tw:90})},
+  {c:'link',k:'mount',ic:'mount',n:'Mount',s:'Fixed offset and rotation',make:one('mount',{z:.05})},
+  {g:'Arms',c:'arm',k:'arm2',ic:'arm',n:'2-link arm',s:'Shoulder, elbow, two links',make:()=>asm([mk('rev',{axis:'y',q:30,min:-120,max:120}),mk('link',{len:.3}),mk('rev',{axis:'y',q:45,min:-150,max:150}),mk('link',{len:.25})])},
+  {c:'arm',k:'wrist',ic:'wrist',n:'Spherical wrist',s:'Three axes through one point',make:()=>asm([mk('rev',{axis:'z'}),mk('rev',{axis:'y',min:-120,max:120}),mk('rev',{axis:'z'})])},
+  {c:'arm',k:'arm6',ic:'arm2',n:'Extra 6-axis arm',s:'New branch with a gripper',mode:'branch',make:()=>{const l='Arm '+(parts.filter(isTool).filter(p=>p.type!=='tip').length+1);return asm(lab(l,[mk('mount',{y:-.35,sz:.8}),...C6(),mk('grip')]),'branch')}},
+  {g:'Hands and grippers',c:'tool',k:'grip',ic:'grip',n:'Gripper',s:'Two jaws and a tool point',mode:'tool',make:one('grip',{},'tool')},
+  {c:'tool',k:'claw',ic:'claw',n:'3-finger gripper',s:'6 joints, one grasp slider',mode:'tool',make:claw},
+  {c:'tool',k:'hand',ic:'hand',n:'Dexterous hand',s:'5 fingers, 20 joints',mode:'tool',make:hand},
+  {c:'tool',k:'finger',ic:'finger',n:'Finger',s:'4 joints, adds a branch',mode:'branch',finger:true,make:()=>{const f=finger('Finger',{},[.045,.03,.022]);return{parts:f,root:f[0],end:null,mode:'branch'}}}
+];
+const S='viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"';
+const ICON={
+  base:`<svg ${S}><path d="M5 27h22"/><path d="M9 27l2-6h10l2 6"/><path d="M13 21V9h6v12"/></svg>`,
+  rev:`<svg ${S}><circle cx="16" cy="16" r="6"/><path d="M16 4a12 12 0 0 1 11.3 8"/><path d="m27.6 6.6-.3 5.4-5.2-1.2"/><path d="M16 28A12 12 0 0 1 4.7 20"/></svg>`,
+  pri:`<svg ${S}><path d="M3 23h26"/><rect x="9" y="10" width="11" height="9" rx="1.5"/><path d="M22 14.5h6m-2.5-2.5 2.5 2.5-2.5 2.5"/></svg>`,
+  link:`<svg ${S}><rect x="3" y="12" width="26" height="8" rx="4"/><circle cx="7.5" cy="16" r="1.4"/><circle cx="24.5" cy="16" r="1.4"/></svg>`,
+  bent:`<svg ${S}><path d="M8 27V14a7 7 0 0 1 7-7h12"/><circle cx="8" cy="27" r="2"/><circle cx="27" cy="7" r="2"/></svg>`,
+  mount:`<svg ${S}><rect x="4" y="21" width="24" height="5" rx="1.2"/><rect x="10" y="7" width="12" height="5" rx="1.2"/><path d="M16 12v9"/><path d="M8 26v3M24 26v3"/></svg>`,
+  arm:`<svg ${S}><path d="M4 28h12"/><circle cx="10" cy="23" r="3"/><path d="m11.8 20.6 6.6-8.4"/><circle cx="20" cy="10" r="3"/><path d="m22.6 11.8 5 5.5"/></svg>`,
+  arm2:`<svg ${S}><path d="M4 28h12"/><circle cx="10" cy="23" r="3"/><path d="m11.8 20.6 6.6-8.4"/><circle cx="20" cy="10" r="3"/><path d="M26 3v7M22.5 6.5h7"/></svg>`,
+  wrist:`<svg ${S}><circle cx="16" cy="16" r="3.5"/><ellipse cx="16" cy="16" rx="12" ry="5"/><ellipse cx="16" cy="16" rx="5" ry="12"/></svg>`,
+  grip:`<svg ${S}><path d="M16 3v7"/><path d="M8 10h16"/><path d="M8 10v9l3 6"/><path d="M24 10v9l-3 6"/></svg>`,
+  claw:`<svg ${S}><circle cx="16" cy="8" r="4"/><path d="m12.5 10.5-5 7 3 7.5"/><path d="m19.5 10.5 5 7-3 7.5"/><path d="M16 12v8l-1.5 6"/></svg>`,
+  hand:`<svg ${S}><path d="M11 29c-1.5-2-3-4.5-4-7l-2.3-4.6a1.9 1.9 0 0 1 3.3-1.8l2.5 3.4V7.5a1.9 1.9 0 0 1 3.8 0V15V5a1.9 1.9 0 0 1 3.8 0v10V6.5a1.9 1.9 0 0 1 3.8 0V16V9.5a1.9 1.9 0 0 1 3.8 0V20c0 4-1.5 7-3 9"/></svg>`,
+  finger:`<svg ${S}><path d="m10 29 2.2-9.5 5-6.5 7-3.5"/><circle cx="12.2" cy="19.5" r="2.2"/><circle cx="17.2" cy="13" r="2.2"/><circle cx="25" cy="9.5" r="2"/></svg>`
+};
+const iconOf=p=>p.type==='link'&&p.tw?ICON.bent:p.type==='palm'?(p.shape==='disc'?ICON.claw:ICON.hand):p.type==='tip'?ICON.finger:ICON[p.type];
+const kindOf=p=>isJ(p)?'joint':isTool(p)?'tool':'link';
+const TITLE=p=>({base:'Base',rev:'Revolute joint',pri:'Prismatic joint',link:p.tw?'Bent link':'Link',mount:'Mount',palm:p.shape==='disc'?'Gripper hub':'Palm',grip:'Gripper',tip:'Fingertip'})[p.type];
+const summ=p=>{switch(p.type){
+  case 'base':return `Height ${p.h} m`;
+  case 'rev':return `About ${p.axis.toUpperCase()} · ${p.min}° to ${p.max}°`;
+  case 'pri':return `Along ${p.axis.toUpperCase()} · ${p.min} to ${p.max} m`;
+  case 'link':return `${p.len} m along ${dirL(p.dir)}${p.tw?` · twist ${p.tw}°`:''}`;
+  case 'mount':return `Offset ${[p.x,p.y,p.z].map(n3).join(', ')} m${p.ro||p.pi||p.ya?` · turned ${[p.ro,p.pi,p.ya].map(n3).join(', ')}°`:''}`;
+  case 'palm':{const n=kids(p.id).length;return `${n} finger${n===1?'':'s'} · grasp ${Math.round(p.grasp*100)}%`}
+  case 'grip':return `Tool point ${p.len} m out · jaws ${Math.round(p.open*1000)} mm`;
+  default:return 'Tool point at the tip'}};
+function jmap(){let n=0;const m=new Map();for(const p of parts)if(isJ(p))m.set(p.id,'J'+(++n));return m}
+const nameOf=p=>[jmap().get(p.id),p.label,TITLE(p)].filter(Boolean).join(' · ');
+
+/* ---------- tree helpers ---------- */
+let parts=null;
+const byId=id=>id==null?undefined:parts.find(p=>p.id===id);
+const kids=id=>parts.filter(p=>p.parent===id);
+function desc(id){return descIn(parts,id).map(p=>p.id)}
+function inHand(p){for(let q=byId(p.parent);q;q=byId(q.parent))if(q.type==='palm')return true;return false}
+function collapsible(id){const k=kids(id).length;if(!k)return false;if(k>1)return true;const p=byId(id),pa=p&&byId(p.parent);return!!pa&&kids(pa.id).length>1}
+const folded=new Set(),seen=new Set();
+const isColl=id=>folded.has(id)&&collapsible(id);
+function autoCol(){for(const p of parts){if(seen.has(p.id))continue;seen.add(p.id);const pa=byId(p.parent);if(p.type==='palm'||(pa&&pa.type==='palm'))folded.add(p.id)}}
+function expandTo(id){const p=byId(id);if(!p)return;for(let q=byId(p.parent);q;q=byId(q.parent))folded.delete(q.id)}
+/* the last part of the main branch before its tool: where a tap on the palette adds */
+function mainEnd(){let e=parts[0];for(;;){const k=kids(e.id);if(k.length!==1||isTool(k[0]))return e;e=k[0]}}
+
+/* keep one base at the root, effectors as leaves, every parent existing, and the list in depth-first order */
+function norm_(){
+  let b=parts.find(p=>p.type==='base');if(!b){b=mk('base');parts.unshift(b)}
+  for(const x of parts)if(x.type==='base'&&x!==b)for(const q of parts)if(q.parent===x.id)q.parent=b.id;
+  parts=parts.filter(p=>p.type!=='base'||p===b);b.parent=null;
+  const P=new Map(parts.map(p=>[p.id,p]));
+  for(const p of parts)if(p!==b&&(!P.has(p.parent)||p.parent===p.id))p.parent=b.id;
+  for(let n=0;n<60;n++){let c=false;for(const p of parts){const pa=P.get(p.parent);if(pa&&isEff(pa)){p.parent=pa.parent;c=true}}if(!c)break}
+  const C=new Map(parts.map(p=>[p.id,[]]));for(const p of parts)if(p!==b)C.get(p.parent).push(p);
+  const out=[],vis=new Set(),visit=p=>{if(vis.has(p.id))return;vis.add(p.id);out.push(p);for(const k of C.get(p.id))visit(k)};
+  visit(b);for(const p of parts)if(!vis.has(p.id)){p.parent=b.id;visit(p)}
+  parts=out}
+
+/* attach assembly S relative to part A. how: after = insert right after A; branch = start a new branch from A */
+function place(A,S,how){let rep=null;
+  const branchFrom=X=>{S.root.parent=(isEff(X)?byId(X.parent):X).id};
+  if(how==='branch'||S.mode==='branch'||S.mode==='leaf')branchFrom(A);
+  else if(isEff(A)){S.root.parent=A.parent;if(S.mode==='tool')rep=A;else A.parent=S.end.id}
+  else if(A.type==='palm'){if(S.mode==='tool'){S.root.parent=A.parent;rep=A}else branchFrom(A)}
+  else if(S.mode==='tool'){let e=A;for(;;){const k=kids(e.id);if(k.length!==1||isTool(k[0]))break;e=k[0]}
+    const k=kids(e.id);S.root.parent=e.id;if(k.length===1&&isTool(k[0]))rep=k[0]}
+  else{const k=kids(A.id);S.root.parent=A.id;if(k.length===1)k[0].parent=S.end.id}
+  let r=null;if(rep){const ids=new Set([rep.id,...desc(rep.id)]);r={name:nameOf(rep),n:ids.size};parts=parts.filter(p=>!ids.has(p.id))}
+  parts.push(...S.parts);norm_();return r}
+
+const local=p=>{switch(p.type){
+  case 'base':return tr(0,0,p.h);
+  case 'rev':return rot(p.axis,p.q*D2R);
+  case 'pri':return tr(...AX[p.axis].map(v=>v*p.q));
+  case 'link':return mul(tr(...DIR[p.dir].map(v=>v*p.len)),rot('x',(p.tw||0)*D2R));
+  case 'mount':return mul(tr(p.x,p.y,p.z),mul(rot('z',p.ya*D2R),mul(rot('y',p.pi*D2R),rot('x',p.ro*D2R))));
+  case 'palm':return tr(0,0,p.l);
+  default:return tr(0,0,p.len)}};
+let toolId=null;
+function toolPart(){const t=byId(toolId);if(t&&isTool(t))return t;return parts.find(p=>p.type==='palm'||p.type==='grip')||parts.find(isEff)||mainEnd()}
+function fk(){const idx=new Map(),pre=[],post=[];
+  parts.forEach((p,i)=>{idx.set(p.id,i);const T=p.parent==null?I4():post[idx.get(p.parent)];pre.push(T);post.push(mul(T,local(p)))});
+  const tool=toolPart(),ti=idx.get(tool.id);return{pre,post,idx,tool,ti,tcp:post[ti]}}
+/* geometric Jacobian of the tool point: only the joints on the path from the base to the tool move it */
+function jac(f){const pe=pos(f.tcp),cols=[],P=new Map(parts.map(p=>[p.id,p]));
+  for(let q=f.tool;q;q=P.get(q.parent)){if(!isJ(q))continue;const i=f.idx.get(q.id),T=f.pre[i],a=rv(T,AX[q.axis]);
+    cols.push(q.type==='rev'?{i,v:cross(a,sub(pe,pos(T))),w:a}:{i,v:a,w:[0,0,0]})}
+  return cols}
+function errs(f,Rt){const e=sub(target.position.toArray(),pos(f.tcp));let ew=[0,0,0];
+  if(Rt){for(let k=0;k<3;k++)ew=addv(ew,cross(col(f.tcp,k),col(Rt,k)));ew=sc(ew,.5)}
+  return{e,ew,ep:nrm(e),eo:Rt?nrm(ew):0}}
+/* position Jacobian: eigenvalues of Jv·Jvᵀ (Jacobi sweeps) → rank and manipulability over the directions the tool can move */
+function manip(f){const J=jac(f);if(!J.length)return{rank:0,w:0,min:0};const A=[0,1,2].map(r=>[0,1,2].map(c=>J.reduce((s,j)=>s+j.v[r]*j.v[c],0)));
+  for(let s=0;s<30;s++)for(const[p,q]of[[0,1],[0,2],[1,2]]){if(Math.abs(A[p][q])<1e-14)continue;const th=.5*Math.atan2(2*A[p][q],A[q][q]-A[p][p]),c=Math.cos(th),sn=Math.sin(th);
+    for(let k=0;k<3;k++){const a=A[k][p],b=A[k][q];A[k][p]=c*a-sn*b;A[k][q]=sn*a+c*b}for(let k=0;k<3;k++){const a=A[p][k],b=A[q][k];A[p][k]=c*a-sn*b;A[q][k]=sn*a+c*b}}
+  const ev=[A[0][0],A[1][1],A[2][2]].filter(v=>v>1e-8);return{rank:ev.length,w:Math.sqrt(ev.reduce((a,b)=>a*b,ev.length?1:0)),min:ev.length?Math.sqrt(Math.min(...ev)):0}}
+
+/* damped least-squares IK: dq = Jᵀ (J Jᵀ + λ²I)⁻¹ e */
+function solveIK(maxIt=300){const Rt=$('#ori').checked?tR():null,lam=.03;let it=0,r;
+  for(;it<maxIt;it++){const f=fk();r=errs(f,Rt);
+    if(r.ep<1e-4&&r.eo<1e-3)break;
+    const J=jac(f);if(!J.length)break;
+    const e=r.ep>.08?sc(r.e,.08/r.ep):r.e,ew=r.eo>.3?sc(r.ew,.3/r.eo):r.ew;
+    const err=Rt?[...e,...ew]:e,m=err.length;
+    const Jc=J.map(c=>Rt?[...c.v,...c.w]:c.v);
+    const A=[...Array(m)].map((_,a)=>[...Array(m)].map((_,b)=>Jc.reduce((s,c)=>s+c[a]*c[b],0)+(a===b?lam*lam:0)));
+    const y=solveLin(A,err);
+    J.forEach((c,k)=>{let dq=Jc[k].reduce((s,v,a)=>s+v*y[a],0);const p=parts[c.i];
+      if(p.type==='rev'){p.q+=clamp(dq,-.2,.2)*R2D;p.q=p.max-p.min>=360?((p.q+180)%360+360)%360-180:clamp(p.q,p.min,p.max)}
+      else p.q=clamp(p.q+clamp(dq,-.05,.05),p.min,p.max)})}
+  const f=fk();r=errs(f,Rt);return{...r,it,rt:!!Rt,ok:r.ep<1e-3&&(!Rt||r.eo<.5*D2R)}}
+
+/* ---------- state ---------- */
+const KEY='robot-kin-builder.v2',OLDKEY='robot-kin-builder.v1',HELPKEY='robot-kin-builder.help';
+let sel=null,mode='fk',hist=[],pending=null,F=null,dragging=null,hov=null,saveT,frmOn=true;
+/* imports: a tree (parts with id + parent) or a legacy serial list */
+function sanitize(arr){if(!Array.isArray(arr))throw Error('Expected a list of parts');
+  const tree=arr.some(o=>o&&o.parent!=null),map=new Map();let prev=null;
+  const out=arr.map(o=>{if(!o||!DEF[o.type])throw Error('Unknown part type: '+(o&&o.type));const p=mk(o.type);
+    for(const k in DEF[o.type]){const d=DEF[o.type][k];if(typeof o[k]===typeof d&&(typeof d!=='number'||isFinite(o[k])))p[k]=o[k]}
+    if(typeof o.label==='string')p.label=o.label.slice(0,24);
+    if(p.axis&&!AX[p.axis])p.axis='z';if(p.dir&&!DIR[p.dir])p.dir='z';if(p.shape&&p.shape!=='disc')p.shape='hand';
+    if(o.id!=null)map.set(o.id,p.id);p._op=o.parent;p._pv=prev;prev=p.id;return p});
+  for(const p of out){p.parent=tree?(map.get(p._op)??null):p._pv;delete p._op;delete p._pv}
+  return out}
+let firstVisit=false;
+try{const s=localStorage.getItem(KEY)||localStorage.getItem(OLDKEY);if(s)parts=sanitize(JSON.parse(s));firstVisit=!localStorage.getItem(HELPKEY)}catch(e){parts=null}
+if(!parts||!parts.length)parts=PRESETS.hand();
+norm_();autoCol();
+const snap=()=>JSON.stringify(parts);
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,snap())}catch(e){}},300)}
+function pushHist(){hist.push(snap());if(hist.length>80)hist.shift()}
+function begin(){if(!pending)pending=snap()}
+function commit(){if(pending){hist.push(pending);if(hist.length>80)hist.shift();pending=null;save()}}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)}
+
+/* ---------- 3D scene ---------- */
+const vp=$('#vp');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+vp.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+if(THREE.RoomEnvironment){const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new THREE.RoomEnvironment(),.04).texture;pm.dispose()}
+const cam=new THREE.PerspectiveCamera(38,1,.01,50);cam.up.set(0,0,1);
+const orbit=new THREE.OrbitControls(cam,renderer.domElement);orbit.enableDamping=true;orbit.dampingFactor=.12;
+function resetView(){cam.position.set(1.55,-1.4,1.1);orbit.target.set(0,0,.42);orbit.update()}
+resetView();
+const lin=h=>new THREE.Color(h).convertSRGBToLinear();
+scene.add(new THREE.HemisphereLight(0xdfe8ff,0x3a3f48,.35));
+const key=new THREE.DirectionalLight(0xffffff,1.5);key.position.set(1.4,-1.1,3.2);key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-1.6,right:1.6,top:1.6,bottom:-1.6,near:.5,far:8});key.shadow.bias=-.0004;key.shadow.normalBias=.015;key.shadow.radius=4;scene.add(key);
+const rim=new THREE.DirectionalLight(0xa9c1ff,.55);rim.position.set(-2.2,2.4,1.4);scene.add(rim);
+const darkQ=matchMedia('(prefers-color-scheme: dark)');
+const shadowMat=new THREE.ShadowMaterial({opacity:.3});
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(10,10),shadowMat);floor.receiveShadow=true;scene.add(floor);
+/* floor grid: 0.1 m cells, darker every 0.5 m, fading out radially */
+function gridTex(){const c=document.createElement('canvas'),S=1024,N=30,s=S/N,g=c.getContext('2d'),dk=darkQ.matches;c.width=c.height=S;
+  for(let i=0;i<=N;i++){const mj=i%5===0;g.strokeStyle=dk?`rgba(220,230,255,${mj?.2:.08})`:`rgba(20,30,50,${mj?.22:.09})`;g.lineWidth=mj?2:1.2;
+    g.beginPath();g.moveTo(i*s,0);g.lineTo(i*s,S);g.moveTo(0,i*s);g.lineTo(S,i*s);g.stroke()}
+  g.globalCompositeOperation='destination-in';const rg=g.createRadialGradient(S/2,S/2,0,S/2,S/2,S/2);rg.addColorStop(0,'#000');rg.addColorStop(.5,'rgba(0,0,0,.85)');rg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=rg;g.fillRect(0,0,S,S);
+  const t=new THREE.CanvasTexture(c);t.anisotropy=renderer.capabilities.getMaxAnisotropy();t.encoding=THREE.sRGBEncoding;return t}
+const gridMat=new THREE.MeshBasicMaterial({map:gridTex(),transparent:true,depthWrite:false,toneMapped:false});
+const gridP=new THREE.Mesh(new THREE.PlaneGeometry(3,3),gridMat);gridP.position.z=.0005;scene.add(gridP);
+function theme(){shadowMat.opacity=darkQ.matches?.5:.22;gridMat.map.dispose();gridMat.map=gridTex();gridMat.needsUpdate=true}
+theme();darkQ.addEventListener('change',theme);
+const wAx=new THREE.AxesHelper(.22);wAx.position.z=.001;scene.add(wAx);
+const robot=new THREE.Group();scene.add(robot);
+const MAT={
+  or:()=>new THREE.MeshPhysicalMaterial({color:lin(0xf24a0d),roughness:.42,metalness:0,clearcoat:.35,clearcoatRoughness:.3,envMapIntensity:.55}),
+  dark:()=>new THREE.MeshStandardMaterial({color:lin(0x2a2f38),roughness:.5,metalness:.35,envMapIntensity:.55}),
+  alu:()=>new THREE.MeshStandardMaterial({color:lin(0xdde2e8),roughness:.26,metalness:.9}),
+  glow:()=>new THREE.MeshStandardMaterial({color:lin(0xff6a2b),emissive:lin(0xff4a10),emissiveIntensity:.9,roughness:.35})};
+const Yv=new THREE.Vector3(0,1,0);
+const target=new THREE.Group();
+target.add(new THREE.Mesh(new THREE.SphereGeometry(.026,32,20),new THREE.MeshPhysicalMaterial({color:lin(0x3f7bff),emissive:lin(0x1a3fb0),emissiveIntensity:.6,roughness:.15,clearcoat:1,transparent:true,opacity:.9})));
+target.add(new THREE.Mesh(new THREE.TorusGeometry(.045,.003,8,48),new THREE.MeshBasicMaterial({color:0x6d9bff,transparent:true,opacity:.6})));
+target.add(new THREE.AxesHelper(.1));target.visible=false;scene.add(target);
+const tc=new THREE.TransformControls(cam,renderer.domElement);tc.setSize(.8);tc.setSpace('world');scene.add(tc);
+const tR=()=>{target.updateMatrix();const e=target.matrix.elements,T=I4();for(let r=0;r<3;r++)for(let c=0;c<3;c++)T[r*4+c]=e[c*4+r];return T};
+new ResizeObserver(()=>{const w=vp.clientWidth,h=vp.clientHeight;if(!w||!h)return;renderer.setSize(w,h);cam.aspect=w/h;cam.fov=w/h<1?54:38;cam.updateProjectionMatrix()}).observe(vp);
+renderer.setAnimationLoop(()=>{orbit.update();renderer.render(scene,cam)});
+const rc=new THREE.Raycaster();
+function pick(x,y){const r=renderer.domElement.getBoundingClientRect();rc.setFromCamera(new THREE.Vector2((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1),cam);
+  const h=rc.intersectObjects(robot.children,true).find(h=>h.object.isMesh&&h.object.userData.pid);return h?h.object.userData.pid:null}
+
+const mesh=(geo,k)=>{const m=new THREE.Mesh(geo,MAT[k]());m.castShadow=m.receiveShadow=true;m.userData.e0=m.material.emissive.getHex();m.userData.ei=m.material.emissiveIntensity;return m};
+function cyl(r,l,k,d,off){const m=mesh(new THREE.CylinderGeometry(r,r,l,40),k);m.quaternion.setFromUnitVectors(Yv,new THREE.Vector3(...d));m.position.set(d[0]*off,d[1]*off,d[2]*off);return m}
+function box(sx,sy,sz,k,x=0,y=0,z=0){const m=mesh(new THREE.BoxGeometry(sx,sy,sz),k);m.position.set(x,y,z);return m}
+function ball(r,k,x=0,y=0,z=0){const m=mesh(new THREE.SphereGeometry(r,28,18),k);m.position.set(x,y,z);return m}
+let vis=[],frames=[];
+function build(){
+  robot.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});robot.clear();vis=[];frames=[];
+  for(const p of parts){
+    const pre=new THREE.Group(),post=new THREE.Group();pre.matrixAutoUpdate=post.matrixAutoUpdate=false;
+    const add=(g,m)=>{m.userData.pid=p.id;g.add(m)},s=p.sz??1;
+    if(p.type==='base'){add(pre,cyl(.17,.02,'dark',[0,0,1],.01));{const ring=mesh(new THREE.TorusGeometry(.158,.005,12,72),'or');ring.position.z=.02;add(pre,ring)}if(p.h>.02)add(pre,cyl(.085,p.h-.02,'dark',[0,0,1],.02+(p.h-.02)/2))}
+    if(p.type==='rev'){const a=AX[p.axis];add(pre,cyl(.052*s,.1*s,'or',a,0));add(pre,cyl(.056*s,.016*s,'dark',a,.055*s));add(pre,cyl(.056*s,.016*s,'dark',a,-.055*s))}
+    if(p.type==='pri'){const a=AX[p.axis],L=Math.max(.02,p.max-p.min)+.08*s,mid=(p.min+p.max)/2;add(pre,box(...a.map(v=>v?L:.032*s),'dark',...a.map(v=>v*mid)));add(post,box(.07*s,.07*s,.07*s,'or'))}
+    if(p.type==='link'&&p.len>0){const d=DIR[p.dir];add(pre,cyl(.028*s,p.len,'alu',d,p.len/2));add(pre,ball(.034*s,'alu',...d.map(v=>v*p.len)))}
+    if(p.type==='mount'){const v=[p.x,p.y,p.z],L=nrm(v);if(L>.003)add(pre,cyl(.016*s,L,'alu',v.map(c=>c/L),L/2));add(post,cyl(.036*s,.012*s,'dark',[0,0,1],-.006*s))}
+    if(p.type==='palm'){if(p.shape==='disc')add(pre,cyl(p.w/2,p.l,'dark',[0,0,1],p.l/2));else{add(pre,box(p.w,p.th,p.l,'alu',0,0,p.l/2));add(pre,cyl(.022,.012,'dark',[0,0,1],.006))}}
+    if(p.type==='grip'){const L=Math.max(.04,p.len),o=p.open/2+.008,W=Math.max(.13,p.open+.05);add(pre,box(W,.036,.03,'dark',0,0,.015));for(const x of[-o,o])add(pre,box(.016,.03,L-.03,'dark',x,0,.03+(L-.03)/2));add(post,ball(.012,'glow'))}
+    if(p.type==='tip')add(post,ball(.0065,'glow'));
+    if(p.type!=='link'){const ax=new THREE.AxesHelper(p.type==='tip'?.025:p.type==='palm'?.06:.09*Math.max(s,.3));ax.visible=frmOn;post.add(ax);frames.push(ax)}
+    robot.add(pre,post);vis.push({pre,post})}
+  applySel()}
+function applySel(){robot.traverse(o=>{if(!o.isMesh)return;const m=o.material,u=o.userData;
+  if(u.pid===sel){m.emissive.setHex(0x2450d0);m.emissiveIntensity=.55}else if(u.pid===hov){m.emissive.setHex(0xc4420c);m.emissiveIntensity=.55}else{m.emissive.setHex(u.e0);m.emissiveIntensity=u.ei}})}
+function pose(){F=fk();parts.forEach((p,i)=>{const v=vis[i];if(!v)return;v.pre.matrix.set(...F.pre[i]);v.post.matrix.set(...F.post[i]);v.pre.matrixWorldNeedsUpdate=v.post.matrixWorldNeedsUpdate=true});
+  updTable();updTf();updRead();const qi=$('#ins [data-k=q]'),p=byId(sel);if(qi&&p&&document.activeElement!==qi)qi.value=+p.q.toFixed(p.type==='rev'?2:4)}
+
+/* ---------- panels ---------- */
+const PLUS='<svg class="ico pl" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+function renderPal(){$('#pal').innerHTML=PAL.map(t=>`${t.g?`<h3 class="pg">${t.g}</h3>`:''}<button class="pi" draggable="true" data-k="${t.k}"><span class="it k-${t.c}">${ICON[t.ic]}</span><span><b>${t.n}</b><small>${t.s}</small></span>${PLUS}</button>`).join('')}
+function renderChain(){const JN=jmap(),depth=new Map(),hidden=new Set();let h='';
+  for(const p of parts){const pa=byId(p.parent);
+    const d=pa?depth.get(pa.id)+(kids(pa.id).length>1?1:0):0;depth.set(p.id,d);
+    if(pa&&(hidden.has(pa.id)||isColl(pa.id))){hidden.add(p.id);continue}
+    const cl=collapsible(p.id),c=isColl(p.id),more=c?desc(p.id).length:0;
+    h+=`<li data-id="${p.id}" draggable="${p.type!=='base'}" tabindex="0" class="${p.id===sel?'sel':''}" style="--d:${d}"${cl?` aria-expanded="${!c}"`:''}>${d?'<span class="gd"></span>':''}<span class="it k-${kindOf(p)}">${iconOf(p)}</span><span class="nm"><b>${JN.get(p.id)?`<span class="jn">${JN.get(p.id)}</span>`:''}<span>${p.label?`<span class="lb">${esc(p.label)}</span> · `:''}${esc(TITLE(p))}</span></b><small>${esc(summ(p))}${more?` · ${more} parts inside`:''}</small></span>${cl?`<button class="cv" aria-label="${c?'Open':'Close'} ${esc(nameOf(p))}">${CHEV}</button>`:''}${p.type!=='base'?`<button class="x" aria-label="Remove ${esc(nameOf(p))}">${XI}</button>`:''}</li>`}
+  $('#chain').innerHTML=h;
+  const nj=parts.filter(isJ).length;$('#tc').textContent=`${parts.length} parts · ${nj} joints`}
+function renderIns(){const p=byId(sel),el=$('#ins');
+  if(!p){el.innerHTML=`<div class="empty"><svg class="ico" viewBox="0 0 24 24"><path d="m4 4 7 17 2.5-7.5L21 11z"/></svg><span>Click a part in the 3D view or the tree to edit it.</span></div>`;return}
+  const v=k=>+(+p[k]).toFixed(p.type==='rev'&&k==='q'?2:4);
+  const num=(k,l,st,u='')=>`<label>${l}<span class="in"><input type="number" data-k="${k}" step="${st}" value="${v(k)}">${u?`<i>${u}</i>`:''}</span></label>`;
+  const pick=(k,l,o)=>`<label>${l}<span class="pw"><select data-k="${k}">${o.map(([a,b])=>`<option value="${a}"${String(p[k])===String(a)?' selected':''}>${b}</option>`).join('')}</select>${CHEV}</span></label>`;
+  const axs=(k,l)=>`<div class="full axs"><span class="lt">${l}</span><div class="rg" role="radiogroup" aria-label="${l}">${['x','y','z'].map(a=>`<label class="ax-${a}"><input type="radio" name="ax${p.id}" data-k="${k}" value="${a}"${p[k]===a?' checked':''}>${a.toUpperCase()}</label>`).join('')}</div></div>`;
+  let f='';
+  if(p.type==='base')f=num('h','Height',.01,'m');
+  if(p.type==='rev')f=axs('axis','Rotation axis')+num('q','Angle',1,'°')+num('sz','Visual size',.05,'×')+num('min','Min angle',5,'°')+num('max','Max angle',5,'°')+(inHand(p)?`<label class="sw full"><input type="checkbox" data-k="flex"${p.flex?' checked':''}> Moves with the grasp slider</label>`:'');
+  if(p.type==='pri')f=axs('axis','Slide axis')+num('q','Position',.01,'m')+'<span></span>'+num('min','Min',.01,'m')+num('max','Max',.01,'m');
+  if(p.type==='link')f=num('len','Length',.01,'m')+num('sz','Thickness',.05,'×')+pick('dir','Direction',['z','x','y','-z','-x','-y'].map(d=>[d,dirL(d)]))+pick('tw','Twist at end, about X',[[0,'0°'],[90,'90°'],[180,'180°'],[-90,'−90°']]);
+  if(p.type==='mount')f=num('x','Offset x',.01,'m')+num('ro','Roll about X',5,'°')+num('y','Offset y',.01,'m')+num('pi','Pitch about Y',5,'°')+num('z','Offset z',.01,'m')+num('ya','Yaw about Z',5,'°');
+  if(p.type==='palm'){const g=Math.round(p.grasp*100);f=`<div class="full grasp"><div class="gh"><span>Grasp</span><output id="gv">${g}%</output></div><input type="range" data-g min="0" max="100" step="1" value="${g}" aria-label="Grasp, open to closed"><div class="gs"><span>Open</span><span>Closed</span></div></div>`+pick('shape','Shape',[['hand','Palm'],['disc','Round hub']])+num('w','Width',.005,'m')+num('l','Length',.005,'m')+num('th','Thickness',.005,'m')}
+  if(p.type==='grip')f=num('len','Tool point distance',.01,'m')+num('open','Jaw opening',.005,'m');
+  if(p.type==='tip')f=num('len','Tool point past the joint',.005,'m');
+  if(p.type!=='base')f+=`<label class="full">Name (optional)<input type="text" data-k="label" maxlength="24" value="${esc(p.label)}" placeholder="e.g. Shoulder"></label>`;
+  const nd=desc(p.id).length,whole=p.type==='palm'||kids(p.id).length>1;
+  const bt=p.type==='base'?'':whole?`<button id="delAll" class="btn danger">${XI}Remove with ${nd} parts after it</button>`:`<button id="del" class="btn danger">${XI}Remove</button>${nd?`<button id="delAll" class="btn ghost">Remove with ${nd} after it</button>`:''}`;
+  el.innerHTML=`<div class="ih"><span class="it k-${kindOf(p)}">${iconOf(p)}</span><div><b>${esc(nameOf(p))}</b><small>${esc(summ(p))}</small></div></div><div class="fg">${f}</div>${bt?`<div class="acts">${bt}</div>`:''}`;
+  el.querySelectorAll('input[type=range]').forEach(fillR)}
+function renderTable(){const JN=jmap();let h='',nj=0,nt=0;
+  for(const p of parts){
+    if(isJ(p)){nj++;const r=p.type==='rev';
+      h+=`<tr data-id="${p.id}"><td><span class="jn">${JN.get(p.id)}</span>${p.label?`<span class="lbl">${esc(p.label)}</span>`:''}</td><td>${r?'Revolute':'Prismatic'}<span class="axc ${p.axis}">${p.axis.toUpperCase()}</span></td><td><div class="val"><input type="range" data-id="${p.id}" min="${p.min}" max="${p.max}" step="${r?.5:.001}" value="${p.q}" aria-label="${JN.get(p.id)} value"><output></output></div></td><td class="ps"></td><td class="or"></td></tr>`}
+    else if(isTool(p)){nt++;h+=`<tr class="tl" data-id="${p.id}"><td><span class="tdot"></span>${esc(p.label||TITLE(p))}</td><td>Tool point, ${p.type==='palm'?'palm':p.type==='tip'?'fingertip':'gripper'}</td><td>—</td><td class="ps"></td><td class="or"></td></tr>`}}
+  if(!nj)h='<tr class="empty-row"><td colspan="5">No joints yet. Drag a revolute or prismatic joint onto the robot.</td></tr>'+h;
+  $('#jb').innerHTML=h;$('#kinc').textContent=`${nj} joints · ${nt} tool points · frames in base coordinates`;
+  const t=toolPart(),tools=parts.filter(isTool);
+  $('#tool').innerHTML=(tools.length?tools:[t]).map(p=>`<option value="${p.id}"${p.id===t.id?' selected':''}>${esc(p.type==='tip'&&p.label?p.label+' fingertip':p.label?p.label+' · '+TITLE(p):TITLE(p))}</option>`).join('')}
+const mm=T=>pos(T).map(v=>(zr(v)*1000).toFixed(1)).join(', ');
+const deg=T=>rpy(T).map(v=>zr(v).toFixed(1)).join(', ');
+function updTable(){for(const r of $('#jb').rows){const id=+r.dataset.id,i=F.idx.get(id);if(i==null)continue;const T=F.post[i];
+  r.querySelector('.ps').textContent=mm(T);r.querySelector('.or').textContent=deg(T);
+  r.classList.toggle('sel',id===sel);r.classList.toggle('tcp',id===F.tool.id);
+  const p=parts[i];if(isJ(p)){const rg=r.querySelector('input'),o=r.querySelector('output');if(document.activeElement!==rg)rg.value=p.q;fillR(rg);o.textContent=p.type==='rev'?zr(p.q).toFixed(1)+'°':(zr(p.q)*1000).toFixed(1)+' mm'}}}
+const mxH=T=>`<div class="mx">${T.map((v,k)=>`<span${k>=12?' class="d"':k%4===3?' class="t"':''}>${f3(v)}</span>`).join('')}</div>`;
+function updTf(){const i=F.idx.get(sel)??-1;
+  const T=i>=0?F.post[i]:F.tcp,lb=i>=0?nameOf(parts[i]):'tool point ('+(F.tool.label||TITLE(F.tool))+')';
+  $('#tfh').textContent='Transform: '+lb;$('#tfm').innerHTML=mxH(T);
+  if(i>=0){$('#tflh').style.display=$('#tfl').style.display='';$('#tfl').innerHTML=mxH(local(parts[i]))}else{$('#tflh').style.display=$('#tfl').style.display='none'}
+  $('#tfp').textContent=`Position ${mm(T)} mm · roll, pitch, yaw ${deg(T)}°`}
+function updRead(){const p=pos(F.tcp).map(v=>(zr(v)*1000).toFixed(1)),a=rpy(F.tcp).map(v=>zr(v).toFixed(1));
+  $('#rd').innerHTML=`<div class="rdh"><span class="dot"></span>Tool point <b>${esc(F.tool.label||TITLE(F.tool))}</b></div><div class="xyz">${['x','y','z'].map((k,i)=>`<span><i class="${k}">${k.toUpperCase()}</i>${p[i]}</span>`).join('')}<em>mm</em></div><div class="xyz rp">${['R','P','Y'].map((k,i)=>`<span><i>${k}</i>${a[i]}°</span>`).join('')}</div>`}
+function ikStat(r){const el=$('#ikst'),on=mode==='ik';$('#ikm').textContent=on?'Live':'Off';$('#ikm').classList.toggle('on',on);
+  if(!on){el.className='ikst idle';el.innerHTML='<div class="st"><span class="dot"></span><b>Forward mode</b></div><p class="sub">The joint sliders drive the robot. Switch to Inverse to solve for a target.</p>';return}
+  const m=manip(F),nj=jac(F).length;
+  el.className='ikst '+(r.ok?'ok':'bad');
+  el.innerHTML=`<div class="st"><span class="dot"></span><b>${!nj?'No joints to solve':r.ok?'Target reached':"Can't reach, closest pose shown"}</b></div><dl class="met"><div><dt>Position error</dt><dd>${(r.ep*1000).toFixed(2)} mm</dd></div>${r.rt?`<div><dt>Orientation error</dt><dd>${(r.eo*R2D).toFixed(2)}°</dd></div>`:''}${r.it!=null?`<div><dt>Iterations</dt><dd>${r.it}</dd></div>`:''}<div><dt>Joints solved</dt><dd>${nj}</dd></div><div><dt>Free directions</dt><dd>${m.rank} of 3</dd></div><div><dt>Manipulability</dt><dd>${m.w.toFixed(4)}</dd></div></dl>${nj&&m.min<.02&&m.rank?'<p class="warn">Close to a singularity: some directions need very large joint motions.</p>':''}`}
+const evalErr=()=>{const Rt=$('#ori').checked?tR():null,r=errs(F,Rt);return{...r,rt:!!Rt,ok:r.ep<1e-3&&(!Rt||r.eo<.5*D2R)}};
+function updTin(){['x','y','z'].forEach(a=>{const el=$('#t'+a);if(document.activeElement!==el)el.value=+target.position[a].toFixed(4)})}
+function snapT(){target.position.set(...pos(F.tcp));target.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(...F.tcp));updTin()}
+function runIK(){const r=solveIK();pose();updTin();ikStat(r)}
+
+function changed(struct=true,ins=true){if(struct){norm_();autoCol();build();renderChain();renderTable()}if(ins)renderIns();pose();ikStat(evalErr());save()}
+function select(id){sel=id;expandTo(id);renderChain();applySel();renderIns();updTable();updTf()}
+function addPal(k,A=null,how='after'){const t=PAL.find(x=>x.k===k);if(!t)return;
+  if(!A){A=byId(sel);if(!A&&t.finger)A=parts.find(p=>p.type==='palm');if(!A)A=mainEnd()}
+  pushHist();const S=t.make(),r=place(A,S,how);sel=S.root.id;autoCol();expandTo(sel);changed();
+  if(mode==='ik'&&r){snapT();ikStat(evalErr())}
+  toast(r?`Replaced ${r.name}${r.n>1?` (${r.n} parts)`:''} with ${t.n.toLowerCase()}`:'Added '+t.n.toLowerCase())}
+function movePart(id,A,how){const X=byId(id);if(!X||X.type==='base'||!A||A.id===id)return;
+  const subT=X.type==='palm'||kids(id).length>1||(isColl(id)&&kids(id).length>0),ids=new Set(subT?[id,...desc(id)]:[id]);
+  if(ids.has(A.id))return toast("A part can't attach to itself");
+  pushHist();if(!subT)for(const k of kids(id))k.parent=X.parent;
+  const moved=parts.filter(p=>ids.has(p.id));parts=parts.filter(p=>!ids.has(p.id));
+  place(A,{parts:moved,root:X,end:X,mode:isTool(X)?'leaf':subT?'branch':'part'},how);sel=id;expandTo(id);changed()}
+function removePart(id,all=false){const p=byId(id);if(!p||p.type==='base')return;
+  const whole=all||p.type==='palm'||kids(id).length>1||isColl(id),ids=new Set(whole?[id,...desc(id)]:[id]),nm=nameOf(p);
+  pushHist();if(!whole)for(const k of kids(id))k.parent=p.parent;
+  parts=parts.filter(q=>!ids.has(q.id));if(ids.has(sel))sel=null;changed();toast(`Removed ${nm}${ids.size>1?` and ${ids.size-1} parts after it`:''}`)}
+function undo(){const s=hist.pop();if(!s)return toast('Nothing to undo');parts=JSON.parse(s);if(!byId(sel))sel=null;changed();toast('Undone')}
+function setMode(m){mode=m;$('#mFK').setAttribute('aria-pressed',m==='fk');$('#mIK').setAttribute('aria-pressed',m==='ik');
+  target.visible=m==='ik';if(m==='ik'){snapT();tc.attach(target)}else tc.detach();
+  $('#ikhint').textContent=m==='ik'?'Drag the blue target in 3D or type a position. Every joint between the base and the tool point is solved live.':'Switch to Inverse to drag a target. The solver sets every joint between the base and the tool point.';
+  $('#ikp').classList.toggle('off',m!=='ik');ikStat(evalErr())}
+function gizmo(m){tc.setMode(m);$('#gMove').setAttribute('aria-pressed',m==='translate');$('#gRot').setAttribute('aria-pressed',m==='rotate')}
+
+/* ---------- events ---------- */
+renderPal();
+$('#pal').addEventListener('click',e=>{const b=e.target.closest('.pi');if(b)addPal(b.dataset.k)});
+$('#pal').addEventListener('dragstart',e=>{const b=e.target.closest('.pi');if(!b)return;dragging={kind:'new',k:b.dataset.k};e.dataTransfer.setData('text/plain','part');e.dataTransfer.effectAllowed='copy'});
+const clearIns=()=>document.querySelectorAll('#chain .ins,#chain .insA,#chain .on').forEach(l=>l.classList.remove('ins','insA','on'));
+function clearHov(){if(hov!=null){hov=null;applySel()}}
+document.addEventListener('dragend',()=>{dragging=null;clearIns();vp.classList.remove('over');clearHov()});
+const ch=$('#chain');
+ch.addEventListener('dragstart',e=>{const li=e.target.closest('li');if(!li)return;dragging={kind:'move',id:+li.dataset.id};e.dataTransfer.setData('text/plain','move');e.dataTransfer.effectAllowed='move'});
+const dragTool=()=>dragging&&dragging.kind==='new'&&PAL.find(x=>x.k===dragging.k).mode==='tool';
+/* where a drop lands: in the gap below a row = insert after it; on the middle of a row = branch from it (or replace a tool) */
+function dropAt(y){const l=[...ch.children];if(!l.length)return null;
+  const after=li=>{let A=byId(+li.dataset.id);const pa=byId(A.parent);if(isColl(A.id)&&pa&&kids(pa.id).length>1)return{A:pa,how:'branch'};return{A,how:'after'}};
+  for(let i=0;i<l.length;i++){const r=l[i].getBoundingClientRect(),m=r.height*.3;
+    if(y<r.top+m)return{...after(l[Math.max(0,i-1)]),mark:i?[l[i],'ins']:[l[0],'insA']};
+    if(y<r.bottom-m){const A=byId(+l[i].dataset.id),t=dragTool();
+      if(isEff(A)||(A.type==='palm'&&t))return{A,how:'after',mark:[l[i],'on'],hint:t?'Replace':'Insert before'};
+      return{A,how:'branch',mark:[l[i],'on'],hint:'New branch'}}}
+  return{...after(l.at(-1)),mark:[l.at(-1),'insA']}}
+ch.addEventListener('dragover',e=>{if(!dragging)return;e.preventDefault();clearIns();const t=dropAt(e.clientY);if(!t)return;t.mark[0].classList.add(t.mark[1]);if(t.hint)t.mark[0].dataset.hint=t.hint});
+ch.addEventListener('dragleave',e=>{if(!ch.contains(e.relatedTarget))clearIns()});
+ch.addEventListener('drop',e=>{if(!dragging)return;e.preventDefault();const t=dropAt(e.clientY),d=dragging;clearIns();dragging=null;if(!t||!t.A)return;d.kind==='new'?addPal(d.k,t.A,t.how):movePart(d.id,t.A,t.how)});
+function toggleCol(id){if(folded.has(id))folded.delete(id);else folded.add(id);renderChain();ch.querySelector(`li[data-id="${id}"]`)?.focus()}
+ch.addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;const id=+li.dataset.id;if(e.target.closest('.x'))return removePart(id);if(e.target.closest('.cv'))return toggleCol(id);select(id)});
+ch.addEventListener('keydown',e=>{const li=e.target.closest('li');if(!li||e.target!==li)return;const id=+li.dataset.id;
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();select(id);ch.querySelector(`li[data-id="${id}"]`)?.focus()}
+  if(e.key==='Delete'||e.key==='Backspace')removePart(id);
+  if((e.key==='ArrowRight'&&isColl(id))||(e.key==='ArrowLeft'&&collapsible(id)&&!isColl(id))){e.preventDefault();toggleCol(id)}});
+vp.addEventListener('dragover',e=>{if(!dragging||dragging.kind!=='new')return;e.preventDefault();vp.classList.add('over');const h=pick(e.clientX,e.clientY);
+  if(h!==hov){hov=h;applySel()}const t=PAL.find(x=>x.k===dragging.k),A=byId(h);
+  $('#dropt').textContent=!A?(t.mode==='tool'?'Drop to put it on the end of the arm':t.mode==='branch'?'Drop on a part to branch from it':'Drop to add at the end of the arm'):t.mode==='tool'&&isTool(A)?`Drop to replace ${nameOf(A)}`:t.mode==='branch'?`Drop to branch from ${nameOf(A)}`:`Drop to attach after ${nameOf(A)}`});
+vp.addEventListener('dragleave',e=>{if(!vp.contains(e.relatedTarget)){vp.classList.remove('over');clearHov()}});
+vp.addEventListener('drop',e=>{vp.classList.remove('over');if(!dragging||dragging.kind!=='new')return;e.preventDefault();const k=dragging.k,h=pick(e.clientX,e.clientY);dragging=null;hov=null;addPal(k,h?byId(h):null)});
+
+$('#ins').addEventListener('change',e=>{const t=e.target;if(t.matches('[data-g]'))return commit();const k=t.dataset.k,p=byId(sel);if(!k||!p)return;
+  let v;if(t.type==='checkbox')v=t.checked;else if(t.type==='radio')v=t.value;else if(t.type==='text')v=t.value.trim().slice(0,24);else if(t.tagName==='SELECT')v=k==='tw'?+t.value:t.value;else{v=parseFloat(t.value);if(!isFinite(v))return renderIns()}
+  pushHist();
+  if(k==='len'||k==='h')v=clamp(v,0,3);if(k==='sz')v=clamp(v,.05,3);if(['w','l','th'].includes(k))v=clamp(v,.005,1);if(k==='open')v=clamp(v,0,.25);if(p.type==='mount'&&['x','y','z'].includes(k))v=clamp(v,-3,3);
+  p[k]=v;let swap=false;
+  if(isJ(p)){if(p.min>p.max){[p.min,p.max]=[p.max,p.min];swap=true}p.q=clamp(p.q,p.min,p.max)}
+  changed(true,swap||k==='label'||k==='shape'||t.type==='radio')});
+$('#ins').addEventListener('input',e=>{const t=e.target;if(!t.matches('[data-g]'))return;const p=byId(sel);if(!p)return;begin();setGrasp(p,t.value/100);$('#gv').textContent=t.value+'%';fillR(t);renderChain();pose();ikStat(evalErr())});
+$('#ins').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='del')removePart(sel);if(b.id==='delAll')removePart(sel,true)});
+const jb=$('#jb');
+jb.addEventListener('input',e=>{const id=+e.target.dataset.id,p=byId(id);if(!p)return;begin();p.q=+e.target.value;pose();ikStat(evalErr())});
+jb.addEventListener('change',commit);
+jb.addEventListener('click',e=>{const t=e.target.closest('tr');if(!t||e.target.closest('input')||!t.dataset.id)return;select(+t.dataset.id)});
+$('#tool').onchange=e=>{toolId=+e.target.value;pose();if(mode==='ik')snapT();ikStat(evalErr())};
+$('#kinT').onclick=()=>{const k=$('#kin'),c=k.classList.toggle('closed');$('#kinT').setAttribute('aria-expanded',!c)};
+
+$('#mFK').onclick=()=>setMode('fk');$('#mIK').onclick=()=>setMode('ik');
+$('#frmB').onclick=e=>{frmOn=!frmOn;e.currentTarget.setAttribute('aria-pressed',frmOn);frames.forEach(a=>a.visible=frmOn)};
+$('#rv').onclick=resetView;
+/* move the camera to the selected part (or the tool), closer for small hand parts */
+function focusOn(id){const i=F.idx.get(id)??F.ti,p=parts[i],small=p.type==='palm'||p.type==='tip'||inHand(p);
+  const dir=cam.position.clone().sub(orbit.target).normalize();orbit.target.set(...pos(F.post[i]));cam.position.copy(orbit.target).addScaledVector(dir,small?.42:1.3);orbit.update()}
+$('#fo').onclick=()=>focusOn(sel);
+renderer.domElement.addEventListener('dblclick',e=>{const h=pick(e.clientX,e.clientY);if(h!=null){select(h);focusOn(h)}});
+$('#undo').onclick=undo;
+const helpEl=$('#help');
+function showHelp(on){helpEl.hidden=!on;$('#helpBtn').setAttribute('aria-expanded',on);if(!on)try{localStorage.setItem(HELPKEY,'1')}catch(e){}}
+$('#helpBtn').onclick=()=>showHelp(helpEl.hidden);$('#helpX').onclick=()=>showHelp(false);
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){e.preventDefault();undo()}});
+$('#preset').onchange=e=>{const v=e.target.value;if(!PRESETS[v])return;pushHist();parts=PRESETS[v]();sel=null;toolId=null;changed();if(mode==='ik'){snapT();ikStat(evalErr())}toast('Loaded '+e.target.selectedOptions[0].textContent);e.target.value=''};
+['x','y','z'].forEach(a=>$('#t'+a).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return updTin();if(mode!=='ik')setMode('ik');target.position[a]=v;begin();runIK();commit()}));
+$('#ori').onchange=()=>{if(mode==='ik'){begin();runIK();commit()}};
+$('#gMove').onclick=()=>{if(mode!=='ik')setMode('ik');gizmo('translate')};
+$('#gRot').onclick=()=>{if(mode!=='ik')setMode('ik');gizmo('rotate');if(!$('#ori').checked){$('#ori').checked=true;toast('Orientation matching on')}};
+$('#snap').onclick=()=>{if(mode!=='ik')setMode('ik');snapT();ikStat(evalErr())};
+tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;e.value?begin():commit()});
+tc.addEventListener('objectChange',runIK);
+
+let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+renderer.domElement.addEventListener('pointerup',e=>{const d=down;down=null;if(!d||tc.dragging||tc.axis||Math.hypot(e.clientX-d[0],e.clientY-d[1])>5)return;select(pick(e.clientX,e.clientY))});
+
+const dlg=$('#dlg');
+$('#expBtn').onclick=()=>{$('#json').value=JSON.stringify(parts,null,1);$('#dmsg').textContent='';dlg.showModal()};
+$('#cls').onclick=()=>dlg.close();
+$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#json').value);$('#dmsg').textContent='Copied'}catch(e){$('#json').select();$('#dmsg').textContent='Press Ctrl+C to copy'}};
+$('#imp').onclick=()=>{try{const a=sanitize(JSON.parse($('#json').value));if(!a.length)throw Error('Empty robot');pushHist();parts=a;sel=null;toolId=null;changed();dlg.close();toast('Robot imported')}catch(e){$('#dmsg').textContent='Could not import: '+e.message}};
+
+/* ---------- start ---------- */
+build();renderChain();renderTable();renderIns();pose();setMode('fk');
+if(firstVisit||!localStorage.getItem(HELPKEY))showHelp(true);
+}
+</script>
+</body>
+</html>
